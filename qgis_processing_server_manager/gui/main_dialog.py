@@ -1,7 +1,7 @@
 import json
 
 from qgis.gui import QgsAuthConfigSelect
-from qgis.PyQt.QtCore import Qt, QTimer
+from qgis.PyQt.QtCore import QDateTime, Qt, QTimer
 from qgis.PyQt.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -23,7 +23,7 @@ from ..api.client import ApiClient, ApiError
 from ..core.settings import ServerSettings
 from .job_dialog import JobCreateDialog
 from .schedule_dialog import ScheduleCreateDialog
-from .widgets import JsonEdit, fill_table, first, make_table, run_api
+from .widgets import FilterBar, JsonEdit, fill_table, first, make_table, run_api
 
 AUTO_REFRESH_MS = 10_000
 
@@ -51,6 +51,9 @@ class ListDetailTab(QWidget):
 
         self.table = make_table(headers, sortable)
         self.table.itemSelectionChanged.connect(self.show_detail)
+        self.filter_bar = FilterBar(self.table, headers)
+        self.filter_bar.changed.connect(self.apply_filters)
+        layout.addWidget(self.filter_bar)
         self.detail = JsonEdit(read_only=True)
         split = QSplitter(Qt.Vertical)
         split.addWidget(self.table)
@@ -63,6 +66,18 @@ class ListDetailTab(QWidget):
 
     def toggle_auto(self, on: bool) -> None:
         self.timer.start(AUTO_REFRESH_MS) if on else self.timer.stop()
+
+    def apply_filters(self) -> None:
+        """Masque les lignes dont une cellule ne contient pas le texte saisi (insensible à la casse)."""
+        needles = [(c, n) for c, n in enumerate(self.filter_bar.texts()) if n]
+        for r in range(self.table.rowCount()):
+            visible = True
+            for c, needle in needles:
+                item = self.table.item(r, c)
+                if item is None or needle not in item.text().lower():
+                    visible = False
+                    break
+            self.table.setRowHidden(r, not visible)
 
     def selected_raw(self):
         rows = self.table.selectionModel().selectedRows()
@@ -86,6 +101,7 @@ class ListDetailTab(QWidget):
         self.table.blockSignals(False)
         for r in range(self.table.rowCount()):
             self.decorate_row(r, self.table.item(r, 0).data(Qt.UserRole))
+        self.apply_filters()
         if previous is not None:
             for r in range(self.table.rowCount()):
                 raw = self.table.item(r, 0).data(Qt.UserRole)
@@ -113,9 +129,31 @@ class ListDetailTab(QWidget):
         raise NotImplementedError
 
 
+def parse_datetime(value) -> QDateTime:
+    return QDateTime.fromString(str(value), Qt.ISODate) if value else QDateTime()
+
+
+def format_duration(seconds: int) -> str:
+    hours, rest = divmod(seconds, 3600)
+    minutes, secs = divmod(rest, 60)
+    if hours:
+        return f"{hours} h {minutes:02d} min {secs:02d} s"
+    if minutes:
+        return f"{minutes} min {secs:02d} s"
+    return f"{secs} s"
+
+
 class JobsTab(ListDetailTab):
+    CREATED_COLUMN = 4
+
     def __init__(self, main):
-        super().__init__(["ID", "Process", "Statut", "Créé", "Terminé", "Progression"], "Nouveau job…", main)
+        super().__init__(
+            ["ID", "Process", "Planification", "Statut", "Créé", "Terminé", "Durée", "Progression"],
+            "Nouveau job…",
+            main,
+        )
+        # Tri par défaut : création la plus récente en premier
+        self.table.horizontalHeader().setSortIndicator(self.CREATED_COLUMN, Qt.DescendingOrder)
 
     def fetch(self, silent):
         return self.main.client().list_jobs()
@@ -123,13 +161,28 @@ class JobsTab(ListDetailTab):
     def key_of(self, job):
         return first(job, "jobID", "jobId", "id")
 
+    def duration(self, job):
+        """Durée (texte, secondes) : fin - création, ou temps écoulé si le job est en cours."""
+        start = parse_datetime(first(job, "created", "created_at"))
+        if not start.isValid():
+            return ""
+        end = parse_datetime(first(job, "finished", "finished_at"))
+        if not end.isValid():
+            if job.get("status") != "running":
+                return ""
+            end = QDateTime.currentDateTime()
+        seconds = max(0, start.secsTo(end))
+        return format_duration(seconds), seconds
+
     def cells(self, job):
         return [
             self.key_of(job),
             first(job, "processID", "process_id"),
+            first(job, "scheduleID", "scheduleId", "schedule_id"),
             job.get("status"),
             first(job, "created", "created_at"),
             first(job, "finished", "finished_at"),
+            self.duration(job),
             job.get("progress"),
         ]
 

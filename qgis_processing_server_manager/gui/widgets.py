@@ -1,11 +1,12 @@
 import json
 from typing import Any, Callable
 
-from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtCore import QPoint, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QFontDatabase
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView,
     QApplication,
+    QLineEdit,
     QMessageBox,
     QPlainTextEdit,
     QTableWidget,
@@ -57,19 +58,87 @@ def make_table(headers: list, sortable: bool = True) -> QTableWidget:
     return table
 
 
+class FilterBar(QWidget):
+    """Une ligne de champs de filtre alignée sur les colonnes d'un tableau (suit largeur, ordre et défilement)."""
+
+    changed = pyqtSignal()
+
+    def __init__(self, table: QTableWidget, headers: list, parent: QWidget = None):
+        super().__init__(parent)
+        self.table = table
+        self.header = table.horizontalHeader()
+        self.edits = []
+        for title in headers:
+            box = QLineEdit(self)
+            box.setPlaceholderText(f"Filtrer : {title}")
+            box.setClearButtonEnabled(True)
+            box.textChanged.connect(self.changed)
+            self.edits.append(box)
+        self.setFixedHeight(self.edits[0].sizeHint().height() if self.edits else 24)
+        self.header.sectionResized.connect(self.align)
+        self.header.sectionMoved.connect(self.align)
+        self.header.geometriesChanged.connect(self.align)
+        table.horizontalScrollBar().valueChanged.connect(self.align)
+
+    def texts(self) -> list:
+        return [e.text().strip().lower() for e in self.edits]
+
+    def align(self, *_args) -> None:
+        # mapTo exigerait que la barre soit un ancêtre de l'en-tête (crash sinon) : passage par les coordonnées globales
+        if not (self.isVisible() and self.header.isVisible()):
+            return
+        origin = self.mapFromGlobal(self.header.mapToGlobal(QPoint(0, 0))).x()
+        for logical, box in enumerate(self.edits):
+            x = self.header.sectionViewportPosition(logical)
+            width = self.header.sectionSize(logical)
+            box.setGeometry(origin + x, 0, max(width, 0), self.height())
+            box.setVisible(not self.header.isSectionHidden(logical) and 0 <= x < self.header.viewport().width())
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self.align()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self.align()
+
+
+class SortableItem(QTableWidgetItem):
+    """Cellule triée sur une clé (ex. durée en secondes) plutôt que sur son texte."""
+
+    def __init__(self, text: str, key: float):
+        super().__init__(text)
+        self.key = key
+
+    def __lt__(self, other) -> bool:
+        if isinstance(other, SortableItem):
+            return self.key < other.key
+        return super().__lt__(other)
+
+
 def fill_table(table: QTableWidget, rows: list) -> None:
-    """rows : liste de listes de valeurs. La 1re colonne reçoit les données brutes en UserRole."""
+    """rows : liste de listes de valeurs. La 1re colonne reçoit les données brutes en UserRole.
+
+    Une valeur peut être un tuple (texte, clé de tri) pour un tri non alphabétique.
+    """
     sorting = table.isSortingEnabled()
     table.setSortingEnabled(False)
     table.setRowCount(len(rows))
     for r, (cells, raw) in enumerate(rows):
         for c, value in enumerate(cells):
-            item = QTableWidgetItem("" if value is None else str(value))
+            if isinstance(value, tuple):
+                item = SortableItem(*value)
+            else:
+                item = QTableWidgetItem("" if value is None else str(value))
             if c == 0:
                 item.setData(Qt.UserRole, raw)
             table.setItem(r, c, item)
     table.setSortingEnabled(sorting)
     table.resizeColumnsToContents()
+    # resizeColumnsToContents fixe la largeur de la dernière colonne à son contenu : on réactive l'étirement
+    header = table.horizontalHeader()
+    header.setStretchLastSection(False)
+    header.setStretchLastSection(True)
 
 
 def first(d: dict, *keys, default=None):

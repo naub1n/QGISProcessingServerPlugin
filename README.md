@@ -5,6 +5,8 @@ d'un serveur QGIS Processing exposé en OGC API Processes. Il permet aussi d'env
 l'exécution d'un algorithme depuis la fenêtre Processing, et de publier des modèles.
 
 - QGIS 3.28 minimum, compatible Qt6 (`supportsQt6=True`). Plugin marqué expérimental.
+- Serveur compatible : le plugin fonctionne avec le service côté serveur
+  [QGISProcessingServer_Test](https://github.com/naub1n/QGISProcessingServer_Test).
 - Code du plugin : [qgis_processing_server_manager/](qgis_processing_server_manager/).
 
 ## Fonctionnalités
@@ -16,7 +18,11 @@ barre d'outils. Elle contient trois onglets. À l'ouverture, l'onglet **Connexio
 qu'aucune URL de serveur n'est configurée.
 
 **Onglet Jobs**
-- Liste (`GET /oapi/jobs`) : identifiant, process, statut, dates de création et de fin, progression.
+- Liste (`GET /oapi/jobs`) : identifiant, process, identifiant de planification (`scheduleID`), statut, dates de
+  création et de fin, durée d'exécution (temps écoulé pour un job `running`), progression. Triée par défaut
+  sur la date de création, du plus récent au plus ancien.
+- Filtres par colonne (texte contenu, insensible à la casse) : une ligne de champs alignée sur les colonnes,
+  présente aussi dans l'onglet Planifications.
 - Détail JSON d'un job sélectionné (`GET /oapi/jobs/{jobId}`), dont son résultat.
 - **Actualiser** et case **Actualisation auto** (toutes les 10 s ; elle se désactive en cas d'erreur
   et à la fermeture de la fenêtre). La sélection est conservée lors d'une actualisation.

@@ -25,7 +25,7 @@ qgis_processing_server_manager/
   gui/schedule_dialog.py         Création de planification
   gui/processing_integration.py  Bouton « Exécuter sur le serveur ... » ajouté à processing.gui.AlgorithmDialog
   gui/model_publish.py           Action « Publier le modèle sur le serveur ... » du menu contextuel des modèles
-  gui/widgets.py                 JsonEdit, make_table/fill_table, run_api, confirm_prerequisites, format_checks
+  gui/widgets.py                 JsonEdit, make_table/fill_table (cellule `(texte, clé de tri)` possible), FilterBar, run_api, confirm_prerequisites, format_checks
 docs/server-checks.md            Contrat des vérifications côté serveur
 ```
 
@@ -63,6 +63,11 @@ Points d'attention :
   L'installation est retentée sur `iface.initializationCompleted` si Processing n'est pas encore chargé. Toute erreur du
   bouton doit être journalisée, jamais empêcher l'ouverture de la fenêtre.
 - `serialize_parameters` convertit les paramètres Processing en JSON (couches → source), donc la source doit être accessible du serveur.
+- `FilterBar` (filtres par colonne) s'aligne sur l'en-tête du tableau via coordonnées globales : ne pas utiliser
+  `mapTo` (la barre n'est pas un ancêtre de l'en-tête, crash QGIS). `fill_table` réactive `setStretchLastSection`
+  après `resizeColumnsToContents`, sinon la dernière colonne rétrécit.
+- Jobs : colonne Durée = fin - création (ou temps écoulé si `running`), tri par défaut sur Créé décroissant.
+- Serveur compatible : https://github.com/naub1n/QGISProcessingServer_Test
 - Le tableau des planifications n'est pas triable : les boutons de la colonne Actions sont des widgets de cellule.
 - Identifiant de planification : `[A-Za-z0-9_-]+` uniquement.
 - Style : annotations de type légères, dataclass pour les réglages, messages utilisateur en français.
