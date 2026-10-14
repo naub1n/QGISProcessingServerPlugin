@@ -1,33 +1,20 @@
-# Endpoint de vérification côté serveur
+# Vérification côté serveur
 
-Le plugin interroge cet endpoint avant de créer un job ou une planification, pour
-s'assurer que l'algorithme (y compris un modèle `model:<nom>`) est bien enregistré
-sur le serveur.
+Le plugin interroge le serveur avant de créer un job ou une planification, pour
+s'assurer que l'algorithme (y compris un modèle `model:<nom>`) est bien disponible.
 
-L'endpoint est sous le préfixe OGC API (`/oapi` par défaut) et est protégé
+Les endpoints sont sous le préfixe OGC API (`/oapi` par défaut) et protégés
 par Traefik OIDC comme le reste de l'API.
 
 | Méthode | Chemin | Rôle |
 |---------|--------|------|
-| GET | `/oapi/worker/algorithms/{algorithm_id:path}` | L'algorithme est-il enregistré dans le registre Processing du serveur ? |
-
-## Contrat
-
-L'endpoint répond **toujours `200`** avec un corps JSON contenant un booléen
-`exists`. Un `404` ne doit pas être utilisé pour dire « absent » : le plugin
-interprète toute réponse autre que `200` + `exists` comme « vérification indisponible »
-(l'utilisateur peut alors choisir d'envoyer quand même).
-
-```jsonc
-// GET /oapi/worker/algorithms/native:httprequest
-{ "id": "native:httprequest", "exists": true, "name": "HTTP(S) POST/GET request" }
-
-// GET /oapi/worker/algorithms/model:inconnu
-{ "id": "model:inconnu", "exists": false }
-```
+| GET | `/oapi/processes` | Liste des algorithmes disponibles (`{"processes": [{"id": ...}, ...]}`) |
+| GET | `/oapi/processes/{algorithm_id}` | Description d'un algorithme ; `404` s'il n'existe pas |
 
 ## Règles appliquées par le plugin
 
-1. `GET /worker/algorithms/{algorithm}` (le `:` n'est pas encodé). Les modèles
-   (`model:<nom>`) sont vérifiés par ce même appel, il n'y a pas de vérification séparée.
-2. `exists: false` → envoi bloqué. Vérification indisponible → confirmation demandée.
+1. `GET /processes/{algorithm}` (le `:` n'est pas encodé). Les modèles
+   (`model:<nom>`) sont vérifiés par ce même appel.
+2. `200` → présent. `404` → absent, envoi bloqué.
+3. Toute autre erreur (réseau, 5xx, authentification) → vérification indisponible,
+   confirmation demandée à l'utilisateur.

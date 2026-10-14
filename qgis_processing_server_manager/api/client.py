@@ -9,8 +9,6 @@ from qgis.PyQt.QtNetwork import QNetworkRequest
 
 from ..core.settings import ServerSettings
 
-PROCESS_ID = "qgis"  # process unique, non modifiable
-
 
 class ApiError(Exception):
     def __init__(self, message: str, status: int = 0, body: str = ""):
@@ -126,14 +124,15 @@ class ApiClient:
         response: Optional[str] = None,
         subscriber: Optional[dict] = None,
     ) -> dict:
-        body: dict = {"inputs": {"algorithm": algorithm, "parameters": parameters}}
+        body: dict = {"inputs": parameters}
         if outputs:
             body["outputs"] = outputs
         if response:
             body["response"] = response
         if subscriber:
             body["subscriber"] = subscriber
-        status, headers, data = self._request("POST", self._oapi(f"processes/{PROCESS_ID}/execution"), body)
+        url = self._oapi(f"processes/{quote(algorithm, safe=':')}/execution")
+        status, headers, data = self._request("POST", url, body)
         result = data if isinstance(data, dict) else {"response": data}
         result.setdefault("_status", status)
         if "location" in headers:
@@ -162,10 +161,10 @@ class ApiClient:
     ) -> Any:
         body = {
             "id": schedule_id,
-            "process_id": PROCESS_ID,
+            "process_id": algorithm,
             "trigger": trigger,
             "trigger_args": trigger_args,
-            "inputs": {"algorithm": algorithm, "parameters": parameters},
+            "inputs": parameters,
             "enabled": enabled,
         }
         return self._request("POST", self._schedules(), body)[2]
@@ -180,29 +179,25 @@ class ApiClient:
         return self._request("DELETE", self._schedules(quote(schedule_id, safe="")))[2]
 
     # ---------- vérifications côté serveur ----------
-    # Contrat : voir docs/server-checks.md. Le serveur répond toujours 200 avec un
-    # champ booléen "exists" ; toute autre réponse signifie que la vérification est
-    # indisponible (statut "unknown").
-
-    def _check(self, label: str, path: str) -> CheckResult:
-        try:
-            _, _, data = self._request("GET", self._oapi(path))
-        except ApiError as e:
-            return CheckResult(label, "unknown", f"Vérification indisponible ({e})")
-        if isinstance(data, dict) and isinstance(data.get("exists"), bool):
-            if data["exists"]:
-                return CheckResult(label, "ok", "Présent sur le serveur")
-            return CheckResult(label, "missing", "Absent du serveur")
-        return CheckResult(label, "unknown", "Réponse inattendue du serveur")
+    # Contrat : voir docs/server-checks.md. GET /processes/{id} renvoie 200 si
+    # l'algorithme existe, 404 sinon ; toute autre réponse signifie que la
+    # vérification est indisponible (statut "unknown").
 
     def check_algorithm(self, algorithm_id: str) -> CheckResult:
-        return self._check(f"Algorithme {algorithm_id}", f"worker/algorithms/{quote(algorithm_id, safe=':')}")
+        label = f"Algorithme {algorithm_id}"
+        try:
+            self._request("GET", self._oapi(f"processes/{quote(algorithm_id, safe=':')}"))
+        except ApiError as e:
+            if e.status == 404:
+                return CheckResult(label, "missing", "Absent du serveur")
+            return CheckResult(label, "unknown", f"Vérification indisponible ({e})")
+        return CheckResult(label, "ok", "Présent sur le serveur")
 
     def list_algorithm_ids(self) -> set:
-        """Identifiants des algorithmes disponibles sur le worker (GET /worker/algorithms)."""
-        _, _, data = self._request("GET", self._oapi("worker/algorithms"))
+        """Identifiants des algorithmes disponibles sur le serveur (GET /processes)."""
+        _, _, data = self._request("GET", self._oapi("processes"))
         if isinstance(data, dict):
-            data = data.get("algorithms", [])
+            data = data.get("processes", [])
         ids = set()
         for item in data if isinstance(data, list) else []:
             alg_id = item.get("id") if isinstance(item, dict) else item
