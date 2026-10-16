@@ -12,6 +12,7 @@ from qgis.PyQt.QtWidgets import QDialogButtonBox, QMenu, QMessageBox, QPushButto
 from ..api.client import ApiClient
 from ..core.settings import ServerSettings
 from .model_publish import make_context_action
+from .script_publish import make_context_action as make_script_action
 from .schedule_dialog import ScheduleCreateDialog
 from .widgets import confirm_prerequisites, run_api
 
@@ -66,7 +67,7 @@ class AlgorithmDialogIntegration:
 
         from processing.gui.ProviderActions import ProviderContextMenuActions
 
-        self._context_actions = [make_context_action()]
+        self._context_actions = [make_context_action(), make_script_action()]
         ProviderContextMenuActions.registerProviderContextMenuActions(self._context_actions)
         return True
 

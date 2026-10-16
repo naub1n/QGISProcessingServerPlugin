@@ -68,6 +68,11 @@ qu'aucune URL de serveur n'est configurée.
   ses algorithmes sont disponibles sur le serveur (`GET /oapi/processes`, sinon la publication est
   annulée), puis envoie le fichier `.model3` (`POST /oapi/worker/models`). Le modèle est ensuite
   exécutable via `model:<nom>`.
+- **Publication d'un script** : le menu contextuel d'un script Processing (fournisseur « Scripts »)
+  propose **Publier le script sur le serveur ...**. Le plugin vérifie si le script existe déjà
+  (confirmation avant remplacement) puis envoie le fichier `.py` (`POST /oapi/worker/scripts`, corps
+  `{"name", "script"}`). Le fichier source est retrouvé via `ScriptUtils.findAlgorithmSource` ;
+  s'il est introuvable, un sélecteur de fichier est proposé.
 
 ### Process et vérifications serveur
 

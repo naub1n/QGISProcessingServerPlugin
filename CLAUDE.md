@@ -25,6 +25,7 @@ qgis_processing_server_manager/
   gui/schedule_dialog.py         Création de planification
   gui/processing_integration.py  Bouton « Exécuter sur le serveur ... » ajouté à processing.gui.AlgorithmDialog
   gui/model_publish.py           Action « Publier le modèle sur le serveur ... » du menu contextuel des modèles
+  gui/script_publish.py          Action « Publier le script sur le serveur ... » du menu contextuel des scripts
   gui/widgets.py                 JsonEdit, make_table/fill_table (cellule `(texte, clé de tri)` possible), FilterBar, run_api, confirm_prerequisites, format_checks
 docs/server-checks.md            Contrat des vérifications côté serveur
 ```
@@ -40,6 +41,7 @@ Préfixe OGC API configurable (`/oapi` par défaut) ; préfixe des planification
 | Liste des algorithmes | `GET /oapi/processes` → `{"processes": [{"id": ...}, ...]}` (contient aussi le process `qgis` et les modèles `model:<nom>`) |
 | Un algorithme existe-t-il ? | `GET /oapi/processes/{algorithme}` : 200 présent, 404 absent |
 | Publier un modèle | `POST /oapi/worker/models`, corps `{"name", "model3"}` (XML du modèle) |
+| Publier un script | `POST /oapi/worker/scripts`, corps `{"name", "script"}` (source .py) (validé en usage, mais absent du README du serveur ; source retrouvée par `ScriptUtils.findAlgorithmSource(algorithm.name())`) |
 | Planifications | `GET/POST /schedules`, `GET/DELETE /schedules/{id}`, `POST /schedules/{id}/enable` et `/disable` |
 
 Points d'attention :

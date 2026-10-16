@@ -209,6 +209,10 @@ class ApiClient:
         """Publie un modèle sur le worker (POST /worker/models)."""
         return self._request("POST", self._oapi("worker/models"), {"name": name, "model3": model3_xml})[2]
 
+    def publish_script(self, name: str, source: str) -> Any:
+        """Publie un script Processing sur le worker (POST /worker/scripts, contrat à confirmer côté serveur)."""
+        return self._request("POST", self._oapi("worker/scripts"), {"name": name, "script": source})[2]
+
     def check_prerequisites(self, algorithm_id: str) -> list:
         """Vérifie l'algorithme (les modèles ``model:<nom>`` sont inclus dans le registre)."""
         return [self.check_algorithm(algorithm_id)]
