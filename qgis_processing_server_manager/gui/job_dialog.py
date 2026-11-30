@@ -1,6 +1,7 @@
 import json
 
 from qgis.PyQt.QtWidgets import (
+    QCheckBox,
     QDialog,
     QDialogButtonBox,
     QFormLayout,
@@ -38,6 +39,8 @@ class AlgorithmParametersForm(QFormLayout):
         self.addRow("Algorithme", self.algorithm)
         self.addRow("", self.check_button)
         self.addRow("Paramètres (JSON)", self.parameters)
+        self.debug = QCheckBox("Mode debug (journal détaillé)")
+        self.addRow("", self.debug)
 
     def run_check(self) -> None:
         algorithm = self.algorithm.text().strip()
@@ -86,7 +89,7 @@ class JobCreateDialog(QDialog):
 
         if not confirm_prerequisites(self, self.client, algorithm):
             return
-        result = run_api(self, self.client.create_job, algorithm, parameters)
+        result = run_api(self, self.client.create_job, algorithm, parameters, self.form.debug.isChecked())
         if result is None:
             return
         self.created = result

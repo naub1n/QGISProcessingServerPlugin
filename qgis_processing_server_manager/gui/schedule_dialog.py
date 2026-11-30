@@ -91,6 +91,7 @@ class ScheduleDialog(QDialog):
             self.form.algorithm.setText(algorithm)
         if parameters is not None:
             self.form.parameters.set_json(parameters)
+        self.form.debug.setChecked(bool((schedule or {}).get("debug")))
         layout.addLayout(self.form)
 
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
@@ -143,7 +144,14 @@ class ScheduleDialog(QDialog):
             return
         if not confirm_prerequisites(self, self.client, algorithm):
             return
-        body = schedule_body(algorithm, parameters, rule, self.enabled.isChecked(), self.title_edit.text().strip())
+        body = schedule_body(
+            algorithm,
+            parameters,
+            rule,
+            self.enabled.isChecked(),
+            self.title_edit.text().strip(),
+            self.form.debug.isChecked(),
+        )
 
         if self.schedule_id is None:
             result = run_api(self, self.client.create_schedule, body)

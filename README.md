@@ -46,12 +46,15 @@ qu'aucune URL de serveur n'est configurée.
   - **Informations** : détail JSON (`GET /oapi/jobs/{jobId}`) ;
   - **Résultat** : résultat du job (`GET /oapi/jobs/{jobId}/results`). Si le job est en attente, en cours,
     annulé ou en erreur, cet onglet l'indique (avec le message du serveur en cas d'erreur).
+  - **Journal** : journal d'exécution complet (`GET /oapi/jobs/{jobId}/logs`), positionné sur la fin ; pour un
+    job en cours, il est relu à chaque actualisation. Le texte peut être sélectionné et copié.
 - **Actualiser** et case **Actualisation auto** (toutes les 10 s ; elle se désactive en cas d'erreur
   et à la fermeture de la fenêtre). La sélection est conservée lors d'une actualisation.
 - **Nouveau job…** : saisie de l'algorithme (ex. `native:httprequest`, `model:<nom>`), bouton
-  **Vérifier sur le serveur** et paramètres au format JSON.
+  **Vérifier sur le serveur**, paramètres au format JSON et case **Mode debug (journal détaillé)**.
 
   Création par `POST /oapi/processes/{algorithme}/execution`, le corps étant `{"inputs": <paramètres>}`.
+  En mode debug, le corps contient en plus `"debug": true`.
   L'exécution est toujours asynchrone ; l'identifiant du job créé est affiché lorsque le serveur le renvoie.
 
 **Onglet Planifications**
@@ -65,7 +68,8 @@ qu'aucune URL de serveur n'est configurée.
 - **Nouvelle planification…** (`POST /schedules`, l'identifiant est attribué par le serveur) :
   - titre facultatif,
   - type **Cron** (5 champs), **Intervalle** (secondes) ou **Date unique** (ISO 8601), en heure locale du serveur,
-  - case **Activée**, algorithme, paramètres JSON (sans les sorties) et bouton **Vérifier sur le serveur**.
+  - case **Activée**, algorithme, paramètres JSON (sans les sorties), case **Mode debug** et bouton
+    **Vérifier sur le serveur**.
 - Corps de création et de modification :
 
   ```json
@@ -94,8 +98,8 @@ qu'aucune URL de serveur n'est configurée.
 ### Intégration à Processing
 
 - **Fenêtre d'exécution d'un algorithme** : un bouton « Exécuter sur le serveur ... », à droite de
-  « Exécuter comme processus de lot ... », ouvre un menu **Exécuter une seule fois** (crée un job)
-  ou **Planifier** (ouvre la création de planification pré-remplie avec l'algorithme et ses
+  « Exécuter comme processus de lot ... », ouvre un menu **Exécuter une seule fois** (crée un job),
+  **Exécuter une seule fois en mode debug** ou **Planifier** (ouvre la création de planification pré-remplie avec l'algorithme et ses
   paramètres). Les couches sont transmises par leur source : elle doit être accessible depuis le
   serveur. Les sorties choisies dans la fenêtre, les paramètres masqués et les valeurs non renseignées
   ne sont pas envoyés. Le bouton n'apparaît pas dans les fenêtres « en place ».

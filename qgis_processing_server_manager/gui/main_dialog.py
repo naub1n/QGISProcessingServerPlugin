@@ -165,6 +165,8 @@ class JobsTab(ListDetailTab):
         tabs = QTabWidget()
         tabs.addTab(self.detail, "Informations")
         tabs.addTab(self.result_view, "Résultat")
+        self.log_view = JsonEdit(read_only=True)  # texte brut, police à chasse fixe
+        tabs.addTab(self.log_view, "Journal")
         return tabs
 
     def refresh(self, silent: bool = False) -> None:
@@ -173,6 +175,19 @@ class JobsTab(ListDetailTab):
         job = self.selected_raw()
         if job and (str(self.key_of(job)), job.get("status")) != self.shown_state:
             self.show_detail()
+        elif job and job.get("status") == "running":
+            self.show_log(self.main.client(), str(self.key_of(job)))
+
+    def show_log(self, client, job_id: str) -> None:
+        try:
+            text = client.get_job_logs(job_id) or "Journal vide."
+        except ApiError as e:
+            text = "Aucun journal disponible pour ce job." if e.status == 404 else str(e)
+        if text != self.log_view.toPlainText():
+            self.log_view.setPlainText(text)
+            # La fin du journal (l'erreur) est affichée
+            bar = self.log_view.verticalScrollBar()
+            bar.setValue(bar.maximum())
 
     def fetch(self, silent):
         return self.main.client().list_jobs()
@@ -217,10 +232,12 @@ class JobsTab(ListDetailTab):
         if data is None:
             self.detail.clear()
             self.result_view.clear()
+            self.log_view.clear()
             return
         self.detail.set_json(data)
         info = data if isinstance(data, dict) else {}
         self.result_view.set_json(run_api(self, self.job_result, client, job_id, info, job.get("status")))
+        self.show_log(client, job_id)
 
     def job_result(self, client, job_id: str, info: dict, listed_status):
         """Contenu de l'onglet Résultat selon l'état du job."""
@@ -237,7 +254,7 @@ class JobsTab(ListDetailTab):
             result = str(e)
         if status != "failed":
             return "Aucun résultat." if result is None else result
-        parts = ["Job en erreur.", info.get("message"), result]
+        parts = ["Job en erreur.", "Journal complet : onglet « Journal ».", info.get("message"), result]
         return "\n\n".join(
             p if isinstance(p, str) else json.dumps(p, indent=2, ensure_ascii=False) for p in parts if p
         )

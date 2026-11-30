@@ -112,6 +112,9 @@ class AlgorithmDialogIntegration:
         button = QPushButton("Exécuter sur le serveur ...")
         menu = QMenu(button)
         menu.addAction("Exécuter une seule fois").triggered.connect(lambda: self.run_once(dialog))
+        menu.addAction("Exécuter une seule fois en mode debug").triggered.connect(
+            lambda: self.run_once(dialog, debug=True)
+        )
         menu.addAction("Planifier").triggered.connect(lambda: self.schedule(dialog))
         button.setMenu(menu)
         # Même rôle que « Exécuter comme processus de lot » et ajouté après lui : s'affiche à sa droite.
@@ -145,7 +148,7 @@ class AlgorithmDialogIntegration:
                 return None
         return algorithm.id(), serialize_parameters(algorithm, parameters)
 
-    def run_once(self, dialog) -> None:
+    def run_once(self, dialog, debug: bool = False) -> None:
         collected = self._collect(dialog)
         if collected is None:
             return
@@ -153,7 +156,7 @@ class AlgorithmDialogIntegration:
         client = ApiClient(ServerSettings.load())
         if not confirm_prerequisites(dialog, client, algorithm_id):
             return
-        result = run_api(dialog, client.create_job, algorithm_id, parameters)
+        result = run_api(dialog, client.create_job, algorithm_id, parameters, debug)
         if result is None:
             return
         job_id = result.get("jobID") or result.get("jobId") or result.get("id") or result.get("_location", "")

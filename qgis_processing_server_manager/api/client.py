@@ -16,11 +16,20 @@ APP_PACKAGE_CONTENT_TYPE = "application/ogcapppkg+json"
 SCHEDULES_PAGE_SIZE = 100
 
 
-def schedule_body(process_id: str, inputs: dict, rule: dict, enabled: bool = True, title: Optional[str] = None) -> dict:
+def schedule_body(
+    process_id: str,
+    inputs: dict,
+    rule: dict,
+    enabled: bool = True,
+    title: Optional[str] = None,
+    debug: bool = False,
+) -> dict:
     """Corps de POST et PUT /schedules. ``rule`` contient une seule clé : cron, everySeconds ou at."""
     body = {"processId": process_id, "inputs": inputs, "schedule": rule, "enabled": enabled}
     if title:
         body["title"] = title
+    if debug:
+        body["debug"] = True
     return body
 
 
@@ -141,8 +150,15 @@ class ApiClient:
     def get_job_results(self, job_id: str) -> Any:
         return self._request("GET", self._oapi(f"jobs/{quote(job_id, safe='')}/results"))[2]
 
-    def create_job(self, algorithm: str, parameters: dict) -> dict:
+    def get_job_logs(self, job_id: str) -> str:
+        """Journal d'exécution complet (texte brut) ; ApiError 404 s'il n'existe pas."""
+        _, _, data = self._request("GET", self._oapi(f"jobs/{quote(job_id, safe='')}/logs"))
+        return data if isinstance(data, str) else ""
+
+    def create_job(self, algorithm: str, parameters: dict, debug: bool = False) -> dict:
         body = {"inputs": parameters}
+        if debug:
+            body["debug"] = True
         url = self._oapi(f"processes/{quote(algorithm, safe=':')}/execution")
         status, headers, data = self._request("POST", url, body)
         result = data if isinstance(data, dict) else {"response": data}
@@ -193,6 +209,7 @@ class ApiClient:
             schedule["schedule"],
             enabled,
             schedule.get("title"),
+            bool(schedule.get("debug")),
         )
         return self.update_schedule(str(schedule["scheduleId"]), body)
 

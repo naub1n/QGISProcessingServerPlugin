@@ -51,14 +51,15 @@ Préfixe OGC API configurable (`/oapi` par défaut) ; préfixe des planification
 |-------|-------|
 | Liste / détail des jobs | `GET /oapi/jobs`, `GET /oapi/jobs/{jobId}` |
 | Résultat d'un job | `GET /oapi/jobs/{jobId}/results` (404 si pas encore prêt, 500 si le job a échoué) |
-| Créer un job | `POST /oapi/processes/{algorithme}/execution`, corps `{"inputs": <paramètres>}` → toujours 201 + `Location`. Ne pas envoyer `outputs`, `response`, `subscriber` : le serveur 0.3 les ignore sans erreur (options retirées du plugin) |
+| Journal d'un job | `GET /oapi/jobs/{jobId}/logs` : texte brut, secrets masqués par le serveur (404 s'il n'existe pas) |
+| Créer un job | `POST /oapi/processes/{algorithme}/execution`, corps `{"inputs": <paramètres>, "debug"?: true}` → toujours 201 + `Location`. Ne pas envoyer `outputs`, `response`, `subscriber` : le serveur 0.3 les ignore sans erreur (options retirées du plugin) |
 | Liste des algorithmes | `GET /oapi/processes?limit=N` (réglage `processes_limit`, 1000 par défaut) → `{"processes": [{"id": ...}, ...]}` (modèles `model:<nom>` et scripts `script:<nom>` inclus) |
 | Un algorithme existe-t-il ? | `GET /oapi/processes/{algorithme}` : 200 présent, 404 absent |
 | Créer un modèle / script | `POST /oapi/processes`, `Content-Type: application/ogcapppkg+json`, corps `{"processDescription": {"id"}, "executionUnit": {"value"}}` ; `id` = `model:<nom>` ou `script:<nom>`, `value` = XML .model3 ou source .py (retrouvée par `ScriptUtils.findAlgorithmSource(algorithm.name())`) |
 | Modifier un modèle / script | `PUT /oapi/processes/{id}`, même corps |
 | Supprimer un modèle / script | `DELETE /oapi/processes/{id}` |
 | Planifications | `GET /schedules?limit&offset&owner` (10 par défaut, `owner` pour les admins, lien `next`) → `{"schedules": [...]}` ; `POST /schedules` (201, `Location`) ; `GET/PUT/DELETE /schedules/{id}` (DELETE : 204) ; `GET /schedules/api` (OpenAPI public, non utilisé) |
-| Corps d'une planification | `{"title"?, "processId", "inputs", "schedule": {"cron" \| "everySeconds" \| "at"}, "enabled"?}` ; réponse : mêmes champs plus `scheduleId`, `owner`, `nextRun`, `lastRun`, `lastError` |
+| Corps d'une planification | `{"title"?, "processId", "inputs", "schedule": {"cron" \| "everySeconds" \| "at"}, "enabled"?, "debug"?}` ; réponse : mêmes champs plus `scheduleId`, `owner`, `nextRun`, `lastRun`, `lastError` |
 
 Points d'attention :
 - Dates des planifications et des jobs : **heure locale du serveur**, renvoyées avec leur décalage. Une date `at`
