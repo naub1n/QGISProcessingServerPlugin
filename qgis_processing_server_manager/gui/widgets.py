@@ -30,12 +30,10 @@ class JsonEdit(QPlainTextEdit):
     def set_json(self, data: Any) -> None:
         self.setPlainText(data if isinstance(data, str) else json.dumps(data, indent=2, ensure_ascii=False))
 
-    def value(self, label: str, expect=dict, allow_empty: bool = False):
+    def value(self, label: str, expect=dict):
         """Parse le contenu. Lève ValueError avec un message lisible."""
         text = self.toPlainText().strip()
         if not text:
-            if allow_empty:
-                return None
             raise ValueError(f"{label} : champ vide.")
         try:
             data = json.loads(text)
@@ -162,6 +160,17 @@ def run_api(parent: QWidget, func: Callable, *args, **kwargs):
 
 def format_checks(results: list) -> str:
     return "\n".join(f"{STATUS_LABEL[r.status]} {r.label} — {r.message}" for r in results)
+
+
+def process_exists(parent: QWidget, client: ApiClient, process_id: str, title: str):
+    """True / False selon la présence sur le serveur ; None (message affiché) si on ne peut pas le savoir."""
+    result = run_api(parent, client.check_algorithm, process_id)
+    if result is None:
+        return None
+    if result.status == "unknown":
+        QMessageBox.critical(parent, title, format_checks([result]) + "\n\nOpération annulée.")
+        return None
+    return result.status == "ok"
 
 
 def confirm_prerequisites(parent: QWidget, client: ApiClient, algorithm: str) -> bool:

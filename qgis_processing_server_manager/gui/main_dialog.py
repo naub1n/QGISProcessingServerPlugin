@@ -7,7 +7,6 @@ from qgis.PyQt.QtWidgets import (
     QDialog,
     QFormLayout,
     QHBoxLayout,
-    QLabel,
     QLineEdit,
     QMessageBox,
     QPlainTextEdit,
@@ -22,7 +21,7 @@ from qgis.PyQt.QtWidgets import (
 from ..api.client import ApiClient, ApiError
 from ..core.settings import ServerSettings
 from .job_dialog import JobCreateDialog
-from .schedule_dialog import ScheduleCreateDialog
+from .schedule_dialog import ScheduleDialog, confirm_past_date
 from .widgets import FilterBar, JsonEdit, fill_table, first, make_table, run_api
 
 AUTO_REFRESH_MS = 10_000
@@ -57,7 +56,7 @@ class ListDetailTab(QWidget):
         self.detail = JsonEdit(read_only=True)
         split = QSplitter(Qt.Vertical)
         split.addWidget(self.table)
-        split.addWidget(self.detail)
+        split.addWidget(self.make_detail_panel())
         split.setSizes([300, 200])
         layout.addWidget(split)
 
@@ -109,6 +108,10 @@ class ListDetailTab(QWidget):
                     self.table.selectRow(r)
                     break
 
+    def make_detail_panel(self) -> QWidget:
+        """Point d'extension : widget affiché sous le tableau."""
+        return self.detail
+
     def decorate_row(self, row: int, item: dict) -> None:
         """Point d'extension : ajoute des widgets (boutons) à une ligne."""
 
@@ -144,16 +147,32 @@ def format_duration(seconds: int) -> str:
 
 
 class JobsTab(ListDetailTab):
-    CREATED_COLUMN = 4
+    CREATED_COLUMN = 5
 
     def __init__(self, main):
+        # (identifiant, statut) du job affiché dans le panneau de détail
+        self.shown_state = None
         super().__init__(
-            ["ID", "Process", "Planification", "Statut", "Créé", "Terminé", "Durée", "Progression"],
+            ["ID", "Process", "Propriétaire", "Planification", "Statut", "Créé", "Terminé", "Durée", "Progression"],
             "Nouveau job…",
             main,
         )
         # Tri par défaut : création la plus récente en premier
         self.table.horizontalHeader().setSortIndicator(self.CREATED_COLUMN, Qt.DescendingOrder)
+
+    def make_detail_panel(self):
+        self.result_view = JsonEdit(read_only=True)
+        tabs = QTabWidget()
+        tabs.addTab(self.detail, "Informations")
+        tabs.addTab(self.result_view, "Résultat")
+        return tabs
+
+    def refresh(self, silent: bool = False) -> None:
+        super().refresh(silent)
+        # La sélection conservée ne réémet pas de signal : on recharge le panneau si le job a changé
+        job = self.selected_raw()
+        if job and (str(self.key_of(job)), job.get("status")) != self.shown_state:
+            self.show_detail()
 
     def fetch(self, silent):
         return self.main.client().list_jobs()
@@ -178,6 +197,7 @@ class JobsTab(ListDetailTab):
         return [
             self.key_of(job),
             first(job, "processID", "process_id"),
+            job.get("owner"),
             first(job, "scheduleID", "scheduleId", "schedule_id"),
             job.get("status"),
             first(job, "created", "created_at"),
@@ -187,12 +207,40 @@ class JobsTab(ListDetailTab):
         ]
 
     def show_detail(self):
-        job_id = self.selected_key()
-        if job_id is None:
+        job = self.selected_raw()
+        if not job:
             return
-        data = run_api(self, self.main.client().get_job, str(job_id))
-        if data is not None:
-            self.detail.set_json(data)
+        job_id = str(self.key_of(job))
+        self.shown_state = (job_id, job.get("status"))
+        client = self.main.client()
+        data = run_api(self, client.get_job, job_id)
+        if data is None:
+            self.detail.clear()
+            self.result_view.clear()
+            return
+        self.detail.set_json(data)
+        info = data if isinstance(data, dict) else {}
+        self.result_view.set_json(run_api(self, self.job_result, client, job_id, info, job.get("status")))
+
+    def job_result(self, client, job_id: str, info: dict, listed_status):
+        """Contenu de l'onglet Résultat selon l'état du job."""
+        status = info.get("status") or listed_status
+        if status in ("accepted", "running"):
+            progress = info.get("progress")
+            suffix = "" if progress is None else f" (progression : {progress} %)"
+            return ("Job en attente d'exécution" if status == "accepted" else "Job en cours d'exécution") + suffix
+        if status == "dismissed":
+            return "Job annulé : aucun résultat."
+        try:
+            result = client.get_job_results(job_id)
+        except ApiError as e:
+            result = str(e)
+        if status != "failed":
+            return "Aucun résultat." if result is None else result
+        parts = ["Job en erreur.", info.get("message"), result]
+        return "\n\n".join(
+            p if isinstance(p, str) else json.dumps(p, indent=2, ensure_ascii=False) for p in parts if p
+        )
 
     def create(self):
         if JobCreateDialog(self.main.client(), self).exec():
@@ -200,13 +248,23 @@ class JobsTab(ListDetailTab):
 
 
 class SchedulesTab(ListDetailTab):
-    ACTIONS_COLUMN = 6
+    ACTIONS_COLUMN = 8
 
     def __init__(self, main):
         # Pas de tri : les boutons de la colonne Actions sont des widgets de cellule
         # qui ne suivent pas les lignes lors d'un tri.
         super().__init__(
-            ["ID", "Process", "Déclencheur", "Arguments", "Activée", "Prochaine exécution", "Actions"],
+            [
+                "ID",
+                "Titre",
+                "Process",
+                "Propriétaire",
+                "Planification",
+                "Activée",
+                "Prochaine exécution",
+                "Dernière exécution",
+                "Actions",
+            ],
             "Nouvelle planification…",
             main,
             sortable=False,
@@ -216,17 +274,19 @@ class SchedulesTab(ListDetailTab):
         return self.main.client().list_schedules()
 
     def key_of(self, schedule):
-        return first(schedule, "id", "schedule_id")
+        return schedule.get("scheduleId")
 
     def cells(self, s):
-        args = s.get("trigger_args")
+        rule = s.get("schedule") or {}
         return [
             self.key_of(s),
-            s.get("process_id"),
-            s.get("trigger"),
-            json.dumps(args, ensure_ascii=False) if args is not None else "",
+            s.get("title"),
+            s.get("processId"),
+            s.get("owner"),
+            ", ".join(f"{key} : {value}" for key, value in rule.items()),
             s.get("enabled"),
-            first(s, "next_run_time", "next_run"),
+            s.get("nextRun"),
+            s.get("lastRun"),
             "",
         ]
 
@@ -240,6 +300,7 @@ class SchedulesTab(ListDetailTab):
         for label, handler, active in (
             ("Activer", self.enable, enabled is not True),
             ("Désactiver", self.disable, enabled is not False),
+            ("Modifier", self.edit, True),
             ("Supprimer", self.delete, True),
         ):
             button = QPushButton(label)
@@ -249,15 +310,33 @@ class SchedulesTab(ListDetailTab):
         self.table.setCellWidget(row, self.ACTIONS_COLUMN, box)
         self.table.resizeColumnToContents(self.ACTIONS_COLUMN)
 
-    def _act(self, func, schedule_id: str) -> None:
-        if run_api(self, lambda: (func(schedule_id), True)[1]):
+    def _act(self, func, *args) -> None:
+        if run_api(self, lambda: (func(*args), True)[1]):
             self.refresh()
 
+    def _set_enabled(self, schedule_id: str, enabled: bool) -> None:
+        client = self.main.client()
+        # Relue juste avant le PUT, qui remplace toute la planification
+        schedule = run_api(self, client.get_schedule, schedule_id)
+        if schedule is None:
+            return
+        if enabled and not confirm_past_date(self, schedule.get("schedule") or {}):
+            return
+        self._act(client.set_schedule_enabled, schedule, enabled)
+
     def enable(self, schedule_id):
-        self._act(self.main.client().enable_schedule, schedule_id)
+        self._set_enabled(schedule_id, True)
 
     def disable(self, schedule_id):
-        self._act(self.main.client().disable_schedule, schedule_id)
+        self._set_enabled(schedule_id, False)
+
+    def edit(self, schedule_id):
+        client = self.main.client()
+        schedule = run_api(self, client.get_schedule, schedule_id)
+        if schedule is not None and ScheduleDialog(client, self, schedule=schedule).exec():
+            self.refresh()
+            if str(self.selected_key()) == schedule_id:
+                self.show_detail()
 
     def delete(self, schedule_id):
         answer = QMessageBox.question(
@@ -275,7 +354,7 @@ class SchedulesTab(ListDetailTab):
             self.detail.set_json(data)
 
     def create(self):
-        if ScheduleCreateDialog(self.main.client(), self).exec():
+        if ScheduleDialog(self.main.client(), self).exec():
             self.refresh()
 
 
@@ -299,6 +378,9 @@ class ConnectionTab(QWidget):
         self.timeout.setRange(1, 600)
         self.timeout.setSuffix(" s")
         self.timeout.setValue(s.timeout_s)
+        self.processes_limit = QSpinBox()
+        self.processes_limit.setRange(1, 100_000)
+        self.processes_limit.setValue(s.processes_limit)
 
         form.addRow("URL du serveur", self.base_url)
         form.addRow("Préfixe OGC API", self.oapi_prefix)
@@ -306,15 +388,7 @@ class ConnectionTab(QWidget):
         form.addRow("Authentification QGIS", self.auth)
         form.addRow("En-têtes additionnels", self.headers)
         form.addRow("Délai d'attente", self.timeout)
-
-        hint = QLabel(
-            "L'authentification est assurée par Traefik (OIDC). Créez dans QGIS une configuration "
-            "d'authentification <b>OAuth2</b> (flux code d'autorisation, même fournisseur que Traefik) "
-            "ou « Jeton / en-tête » : QGIS enverra le jeton <i>Bearer</i> avec chaque requête. "
-            "À défaut, un en-tête <i>Authorization</i> ou <i>Cookie</i> peut être saisi ci-dessus."
-        )
-        hint.setWordWrap(True)
-        form.addRow(hint)
+        form.addRow("Nombre max. d'algorithmes listés", self.processes_limit)
 
         row = QHBoxLayout()
         save = QPushButton("Enregistrer")
@@ -334,6 +408,7 @@ class ConnectionTab(QWidget):
             auth_cfg=self.auth.configId(),
             extra_headers=self.headers.toPlainText(),
             timeout_s=self.timeout.value(),
+            processes_limit=self.processes_limit.value(),
         )
 
     def save(self) -> None:

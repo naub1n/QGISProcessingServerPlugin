@@ -7,7 +7,7 @@ from qgis.utils import iface
 
 from ..api.client import ApiClient
 from ..core.settings import ServerSettings
-from .widgets import run_api
+from .widgets import process_exists, run_api
 
 TITLE = "Publier le script"
 
@@ -33,6 +33,12 @@ def scripts_folder() -> str:
         return ""
 
 
+def read_script(path: str) -> str:
+    """Source d'un fichier de script. Lève OSError / UnicodeError."""
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
 def publish_script(parent, algorithm: QgsProcessingAlgorithm) -> None:
     path = script_path(algorithm)
     if not path:
@@ -45,17 +51,16 @@ def publish_script(parent, algorithm: QgsProcessingAlgorithm) -> None:
         if not path:
             return
     try:
-        with open(path, encoding="utf-8") as f:
-            source = f.read()
-    except OSError as e:
+        source = read_script(path)
+    except (OSError, UnicodeError) as e:
         QMessageBox.critical(parent, TITLE, f"Lecture impossible : {e}")
         return
 
     client = ApiClient(ServerSettings.load())
-    exists = run_api(parent, client.check_algorithm, algorithm.id())
+    exists = process_exists(parent, client, algorithm.id(), TITLE)
     if exists is None:
         return
-    if exists.status == "ok":
+    if exists:
         answer = QMessageBox.question(
             parent,
             TITLE,
@@ -64,8 +69,8 @@ def publish_script(parent, algorithm: QgsProcessingAlgorithm) -> None:
         if answer != QMessageBox.Yes:
             return
 
-    name = os.path.splitext(os.path.basename(path))[0]
-    if run_api(parent, client.publish_script, name, source) is None:
+    # Le tuple distingue le succès (même sans corps de réponse) de l'échec (None)
+    if run_api(parent, lambda: (client.publish_script(algorithm.id(), source, exists),)) is None:
         return
     QMessageBox.information(parent, TITLE, f"Script « {algorithm.displayName()} » publié sur le serveur.")
 

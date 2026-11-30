@@ -1,8 +1,6 @@
 import json
 
-from qgis.gui import QgsCollapsibleGroupBox
 from qgis.PyQt.QtWidgets import (
-    QComboBox,
     QDialog,
     QDialogButtonBox,
     QFormLayout,
@@ -68,24 +66,6 @@ class JobCreateDialog(QDialog):
         self.form = AlgorithmParametersForm(self, client)
         layout.addLayout(self.form)
 
-        advanced = QgsCollapsibleGroupBox("Options avancées")
-        advanced.setCollapsed(True)
-        adv_form = QFormLayout(advanced)
-        self.outputs = JsonEdit("")
-        self.outputs.setPlaceholderText('{"nom": {"format": {"mediaType": "..."}, "transmissionMode": ["value"]}}')
-        self.outputs.setMaximumHeight(90)
-        self.response = QComboBox()
-        self.response.addItems(["(défaut serveur)", "raw", "document"])
-        self.success_uri = QLineEdit()
-        self.progress_uri = QLineEdit()
-        self.failed_uri = QLineEdit()
-        adv_form.addRow("Outputs (JSON)", self.outputs)
-        adv_form.addRow("Response", self.response)
-        adv_form.addRow("successUri", self.success_uri)
-        adv_form.addRow("inProgressUri", self.progress_uri)
-        adv_form.addRow("failedUri", self.failed_uri)
-        layout.addWidget(advanced)
-
         self.result_label = QLabel()
         layout.addWidget(self.result_label)
 
@@ -100,28 +80,13 @@ class JobCreateDialog(QDialog):
     def submit(self) -> None:
         try:
             algorithm, parameters = self.form.values()
-            outputs = self.outputs.value("Outputs", allow_empty=True)
         except ValueError as e:
             QMessageBox.warning(self, "Saisie invalide", str(e))
             return
 
-        response = self.response.currentText()
-        response = None if response.startswith("(") else response
-        subscriber = {
-            k: v
-            for k, v in (
-                ("successUri", self.success_uri.text().strip()),
-                ("inProgressUri", self.progress_uri.text().strip()),
-                ("failedUri", self.failed_uri.text().strip()),
-            )
-            if v
-        }
-
         if not confirm_prerequisites(self, self.client, algorithm):
             return
-        result = run_api(
-            self, self.client.create_job, algorithm, parameters, outputs, response, subscriber or None
-        )
+        result = run_api(self, self.client.create_job, algorithm, parameters)
         if result is None:
             return
         self.created = result

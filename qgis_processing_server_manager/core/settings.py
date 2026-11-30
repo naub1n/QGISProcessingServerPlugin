@@ -14,6 +14,8 @@ class ServerSettings:
     # Un en-tête par ligne, "Nom: valeur" (ex. Authorization: Bearer ..., Cookie: ...)
     extra_headers: str = ""
     timeout_s: int = 30
+    # Nombre maximal d'algorithmes demandés à GET /processes
+    processes_limit: int = 1000
 
     @classmethod
     def load(cls) -> "ServerSettings":
@@ -26,11 +28,20 @@ class ServerSettings:
             auth_cfg=s.value(PREFIX + "auth_cfg", d.auth_cfg, type=str),
             extra_headers=s.value(PREFIX + "extra_headers", d.extra_headers, type=str),
             timeout_s=s.value(PREFIX + "timeout_s", d.timeout_s, type=int),
+            processes_limit=s.value(PREFIX + "processes_limit", d.processes_limit, type=int),
         )
 
     def save(self) -> None:
         s = QgsSettings()
-        for key in ("base_url", "oapi_prefix", "schedules_prefix", "auth_cfg", "extra_headers", "timeout_s"):
+        for key in (
+            "base_url",
+            "oapi_prefix",
+            "schedules_prefix",
+            "auth_cfg",
+            "extra_headers",
+            "timeout_s",
+            "processes_limit",
+        ):
             s.setValue(PREFIX + key, getattr(self, key))
 
     def parsed_headers(self) -> dict:

@@ -6,27 +6,42 @@ son __init__ pour y ajouter un bouton à menu, placé après « Exécuter comme 
 import functools
 import json
 
-from qgis.core import Qgis, QgsMessageLog, QgsProcessingContext, QgsProject
+from qgis.core import Qgis, QgsMessageLog, QgsProcessingContext, QgsProcessingParameterDefinition, QgsProject
 from qgis.PyQt.QtWidgets import QDialogButtonBox, QMenu, QMessageBox, QPushButton
 
 from ..api.client import ApiClient
 from ..core.settings import ServerSettings
 from .model_publish import make_context_action
 from .script_publish import make_context_action as make_script_action
-from .schedule_dialog import ScheduleCreateDialog
+from .schedule_dialog import ScheduleDialog
+from .server_delete import make_context_actions as make_delete_actions
 from .widgets import confirm_prerequisites, run_api
 
 LOG_TAG = "QGIS Processing Server Manager"
 BUTTON_PROPERTY = "_psm_server_button"
 
 
+def _hidden_flag():
+    try:
+        return Qgis.ProcessingParameterFlag.Hidden
+    except AttributeError:  # QGIS < 3.36
+        return QgsProcessingParameterDefinition.FlagHidden
+
+
 def serialize_parameters(algorithm, parameters: dict) -> dict:
-    """Convertit les paramètres de la fenêtre en JSON (les couches deviennent leur source)."""
+    """Convertit les paramètres de la fenêtre en entrées JSON (les couches deviennent leur source).
+
+    Le serveur refuse les entrées qu'il n'annonce pas : les sorties (paramètres de destination) et les
+    paramètres masqués sont retirés, ainsi que les valeurs non renseignées.
+    """
     context = QgsProcessingContext()
     context.setProject(QgsProject.instance())
+    hidden = _hidden_flag()
     result = {}
     for name, value in parameters.items():
         definition = algorithm.parameterDefinition(name)
+        if value is None or (definition is not None and (definition.isDestination() or definition.flags() & hidden)):
+            continue
         try:
             value = definition.valueAsJsonObject(value, context)
         except Exception:  # version de QGIS sans valueAsJsonObject, ou type non géré
@@ -67,7 +82,7 @@ class AlgorithmDialogIntegration:
 
         from processing.gui.ProviderActions import ProviderContextMenuActions
 
-        self._context_actions = [make_context_action(), make_script_action()]
+        self._context_actions = [make_context_action(), make_script_action(), *make_delete_actions()]
         ProviderContextMenuActions.registerProviderContextMenuActions(self._context_actions)
         return True
 
@@ -151,6 +166,6 @@ class AlgorithmDialogIntegration:
         if collected is None:
             return
         algorithm_id, parameters = collected
-        ScheduleCreateDialog(
+        ScheduleDialog(
             ApiClient(ServerSettings.load()), dialog, algorithm=algorithm_id, parameters=parameters
         ).exec()

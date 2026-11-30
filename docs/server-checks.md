@@ -3,8 +3,8 @@
 Le plugin interroge le serveur avant de créer un job ou une planification, pour
 s'assurer que l'algorithme (y compris un modèle `model:<nom>`) est bien disponible.
 
-Les endpoints sont sous le préfixe OGC API (`/oapi` par défaut) et protégés
-par Traefik OIDC comme le reste de l'API.
+Les endpoints sont sous le préfixe OGC API (`/oapi` par défaut) et soumis à la
+même authentification que le reste de l'API.
 
 | Méthode | Chemin | Rôle |
 |---------|--------|------|
