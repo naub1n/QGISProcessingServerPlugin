@@ -6,7 +6,7 @@ son __init__ pour y ajouter un bouton à menu, placé après « Exécuter comme 
 import functools
 import json
 
-from qgis.core import Qgis, QgsMessageLog, QgsProcessingContext, QgsProcessingParameterDefinition, QgsProject
+from qgis.core import NULL, Qgis, QgsMessageLog, QgsProcessingContext, QgsProcessingParameterDefinition, QgsProject
 from qgis.PyQt.QtWidgets import QDialogButtonBox, QMenu, QMessageBox, QPushButton
 
 from ..api.client import ApiClient
@@ -32,7 +32,8 @@ def serialize_parameters(algorithm, parameters: dict) -> dict:
     """Convertit les paramètres de la fenêtre en entrées JSON (les couches deviennent leur source).
 
     Le serveur refuse les entrées qu'il n'annonce pas : les sorties (paramètres de destination) et les
-    paramètres masqués sont retirés, ainsi que les valeurs non renseignées.
+    paramètres masqués sont retirés, ainsi que les valeurs non renseignées (``None`` ou ``NULL``, que
+    renvoie par exemple un champ fichier laissé vide et qui partirait sinon sous la forme du texte "NULL").
     """
     context = QgsProcessingContext()
     context.setProject(QgsProject.instance())
@@ -40,7 +41,9 @@ def serialize_parameters(algorithm, parameters: dict) -> dict:
     result = {}
     for name, value in parameters.items():
         definition = algorithm.parameterDefinition(name)
-        if value is None or (definition is not None and (definition.isDestination() or definition.flags() & hidden)):
+        if value is None or value == NULL or (
+            definition is not None and (definition.isDestination() or definition.flags() & hidden)
+        ):
             continue
         try:
             value = definition.valueAsJsonObject(value, context)

@@ -90,6 +90,8 @@ Points d'attention :
   (récursivement, `plan_dependencies`) ; tout autre algorithme absent annule la publication.
   Les algorithmes `native:` marqués `FlagHideFromToolbox` ne sont pas vérifiés.
 - `serialize_parameters` convertit les paramètres Processing en JSON (couches → source), donc la source doit être accessible du serveur.
+  Un champ laissé vide peut valoir `NULL` (QVariant nul) et non `None` : il doit être retiré aussi, sinon
+  `json.dumps(default=str)` envoie le texte `"NULL"`, que le serveur prend pour une valeur.
 - `FilterBar` (filtres par colonne) s'aligne sur l'en-tête du tableau via coordonnées globales : ne pas utiliser
   `mapTo` (la barre n'est pas un ancêtre de l'en-tête, crash QGIS). `fill_table` réactive `setStretchLastSection`
   après `resizeColumnsToContents`, sinon la dernière colonne rétrécit.
