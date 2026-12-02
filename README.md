@@ -5,8 +5,8 @@ d'un serveur QGIS Processing exposé en OGC API Processes. Il permet aussi d'env
 l'exécution d'un algorithme depuis la fenêtre Processing, et de publier des modèles.
 
 - QGIS 3.28 minimum, compatible Qt6 (`supportsQt6=True`). Plugin marqué expérimental.
-- Serveur compatible : le plugin **0.3** fonctionne avec le service côté serveur
-  [QGISProcessingServer_Test](https://github.com/naub1n/QGISProcessingServer_Test) **en version 0.3**.
+- Serveur compatible : le plugin **0.4** fonctionne avec le service côté serveur
+  [QGISProcessingServer_Test](https://github.com/naub1n/QGISProcessingServer_Test) **en version 0.4**.
 - Code du plugin : [qgis_processing_server_manager/](qgis_processing_server_manager/).
 
 ## Version 0.3 : nouveau serveur
@@ -68,7 +68,7 @@ qu'aucune URL de serveur n'est configurée.
 - **Nouvelle planification…** (`POST /schedules`, l'identifiant est attribué par le serveur) :
   - titre facultatif,
   - type **Cron** (5 champs), **Intervalle** (secondes) ou **Date unique** (ISO 8601), en heure locale du serveur,
-  - case **Activée**, algorithme, paramètres JSON (sans les sorties), case **Mode debug** et bouton
+  - case **Activée**, algorithme, paramètres JSON (sorties facultatives, en chemins du serveur), case **Mode debug** et bouton
     **Vérifier sur le serveur**.
 - Corps de création et de modification :
 
@@ -101,8 +101,9 @@ qu'aucune URL de serveur n'est configurée.
   « Exécuter comme processus de lot ... », ouvre un menu **Exécuter une seule fois** (crée un job),
   **Exécuter une seule fois en mode debug** ou **Planifier** (ouvre la création de planification pré-remplie avec l'algorithme et ses
   paramètres). Les couches sont transmises par leur source : elle doit être accessible depuis le
-  serveur. Les sorties choisies dans la fenêtre, les paramètres masqués et les valeurs non renseignées
-  ne sont pas envoyés. Le bouton n'apparaît pas dans les fenêtres « en place ».
+  serveur. Un chemin de sortie saisi dans la fenêtre est envoyé tel quel : il doit désigner un **chemin du
+  serveur**, dans un dossier qu'il autorise (`OUTPUT_DIRS`). Les sorties laissées temporaires, les paramètres
+  masqués et les valeurs non renseignées ne sont pas envoyés. Le bouton n'apparaît pas dans les fenêtres « en place ».
 - **Publication d'un modèle** : dans la boîte à outils Processing, le menu contextuel d'un modèle
   (fournisseurs « Modèles » et « Projet ») propose **Publier le modèle sur le serveur ...**. Le plugin
   vérifie si le modèle existe déjà (demande de confirmation avant remplacement) et contrôle que tous

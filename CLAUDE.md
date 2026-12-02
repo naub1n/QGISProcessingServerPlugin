@@ -18,7 +18,7 @@ Serveur : https://github.com/naub1n/QGISProcessingServer_Test (son propre `CLAUD
 
 **La version 0.3 change complètement le fonctionnement côté serveur** : réécriture en FastAPI à la place de
 pygeoapi, qui posait trop de difficultés (catalogue figé au démarrage, cloisonnement par monkeypatch...).
-Le plugin 0.3 ne vise que le serveur 0.3 : pas de compatibilité avec 0.1/0.2 à maintenir.
+Le plugin vise le serveur de même version mineure (0.4 avec 0.4) : pas de compatibilité avec 0.1/0.2 à maintenir.
 
 - **Le serveur fait foi** pour le contrat d'API (`/oapi/api`, `/schedules/api`, son `CLAUDE.md`) : tout
   changement côté serveur est répercuté dans le tableau « API serveur » ci-dessous.
@@ -72,8 +72,9 @@ Points d'attention :
   `quote(..., safe=':')`) et peut contenir espaces et accents (ex. `model:Importer un référentiel`).
 - Planifications : pas de route `enable`/`disable`. `set_schedule_enabled` relit puis renvoie tout le corps en `PUT`,
   ce qui recalcule la prochaine exécution (une date `at` passée s'exécute aussitôt, d'où `confirm_past_date`).
-- `inputs` (jobs et planifications) : le serveur refuse les entrées inconnues, donc jamais de sorties (`OUTPUT`) ni de
-  paramètres masqués.
+- `inputs` (jobs et planifications) : le serveur refuse les entrées inconnues, donc jamais de paramètres masqués.
+  Une **destination** n'est envoyée que si l'utilisateur a saisi un chemin (pas `TEMPORARY_OUTPUT` ni `memory:`) :
+  c'est un chemin du serveur, accepté seulement sous ses dossiers `OUTPUT_DIRS` (400 sinon).
 - Le lien `next` de `GET /oapi/processes` n'est pas suivi : au-delà de `processes_limit`, la détection des
   algorithmes manquants à la publication d'un modèle sera faussée.
 - Les clés de réponse sont lues de façon tolérante (`first(job, "jobID", "jobId", "id")`, `processID`/`process_id`, etc.).

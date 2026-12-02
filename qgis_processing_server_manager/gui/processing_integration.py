@@ -6,7 +6,15 @@ son __init__ pour y ajouter un bouton à menu, placé après « Exécuter comme 
 import functools
 import json
 
-from qgis.core import NULL, Qgis, QgsMessageLog, QgsProcessingContext, QgsProcessingParameterDefinition, QgsProject
+from qgis.core import (
+    NULL,
+    Qgis,
+    QgsMessageLog,
+    QgsProcessingContext,
+    QgsProcessingOutputLayerDefinition,
+    QgsProcessingParameterDefinition,
+    QgsProject,
+)
 from qgis.PyQt.QtWidgets import QDialogButtonBox, QMenu, QMessageBox, QPushButton
 
 from ..api.client import ApiClient
@@ -28,11 +36,21 @@ def _hidden_flag():
         return QgsProcessingParameterDefinition.FlagHidden
 
 
+def chosen_destination(value):
+    """Chemin saisi pour une sortie, ou None si l'utilisateur n'en a pas choisi (sortie temporaire)."""
+    if isinstance(value, QgsProcessingOutputLayerDefinition):
+        value = value.sink.staticValue()
+    if not isinstance(value, str) or value in ("", "TEMPORARY_OUTPUT") or value.startswith("memory:"):
+        return None
+    return value
+
+
 def serialize_parameters(algorithm, parameters: dict) -> dict:
     """Convertit les paramètres de la fenêtre en entrées JSON (les couches deviennent leur source).
 
-    Le serveur refuse les entrées qu'il n'annonce pas : les sorties (paramètres de destination) et les
-    paramètres masqués sont retirés, ainsi que les valeurs non renseignées (``None`` ou ``NULL``, que
+    Les destinations choisies sont transmises telles quelles : ce sont des chemins **du serveur**. Le serveur
+    refuse les entrées qu'il n'annonce pas : les paramètres masqués sont retirés, ainsi que les sorties
+    temporaires et les valeurs non renseignées (``None`` ou ``NULL``, que
     renvoie par exemple un champ fichier laissé vide et qui partirait sinon sous la forme du texte "NULL").
     """
     context = QgsProcessingContext()
@@ -41,9 +59,12 @@ def serialize_parameters(algorithm, parameters: dict) -> dict:
     result = {}
     for name, value in parameters.items():
         definition = algorithm.parameterDefinition(name)
-        if value is None or value == NULL or (
-            definition is not None and (definition.isDestination() or definition.flags() & hidden)
-        ):
+        if value is None or value == NULL or (definition is not None and definition.flags() & hidden):
+            continue
+        if definition is not None and definition.isDestination():
+            destination = chosen_destination(value)
+            if destination is not None:
+                result[name] = destination
             continue
         try:
             value = definition.valueAsJsonObject(value, context)
